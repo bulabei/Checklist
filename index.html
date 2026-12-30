@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Goal to checklist</title>
+<meta name="claude:search" content="A goal planner where you type any goal and get a tickable step-by-step checklist written by Claude. You can check off steps, see progress, and add your own. A simple to-do list and action plan maker.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:#eef3fb;--sheet:#fff;--ink:#17233f;--soft:#56617a;--line:#cbd6ea;--go:#2547d0;--ongo:#fff;--mark:#ffd84d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#111a30;--sheet:#1a2643;--ink:#eef2ff;--soft:#a9b4d0;--line:#34446b;--go:#9db0ff;--ongo:#111a30;--mark:#6b5610}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#111a30;--sheet:#1a2643;--ink:#eef2ff;--soft:#a9b4d0;--line:#34446b;--go:#9db0ff;--ongo:#111a30;--mark:#6b5610}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif}
+main{max-width:36rem;margin:auto;padding:2rem 1rem}
+h1,h2{font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.1}
+h1{font-size:2.4rem;font-weight:800;margin:0 0 1rem}
+h2{font-size:1.3rem;overflow-wrap:anywhere}
+.row{display:flex;gap:.5rem}
+input[type=text]{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--sheet);border:2px solid var(--line);border-radius:8px;padding:.7rem}
+button{font:700 1rem "Atkinson Hyperlegible",system-ui,sans-serif;background:var(--go);color:var(--ongo);border:0;border-radius:8px;padding:.7rem 1rem;cursor:pointer}
+button:disabled{opacity:.5}
+ul{list-style:none;padding:0;background:var(--sheet);border-radius:8px}
+ul:empty{display:none}
+li{border-bottom:1px solid var(--line)}
+li label{display:flex;gap:.8rem;padding:.8rem;cursor:pointer}
+input[type=checkbox]{width:1.3rem;height:1.3rem;flex:none;accent-color:var(--go)}
+input:checked+span{background:linear-gradient(transparent 55%,var(--mark) 55%);color:var(--soft)}
+progress{width:100%;accent-color:var(--go)}
+p{color:var(--soft)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>What’s your goal?</h1>
+<form id="f" class="row"><input id="goal" type="text" aria-label="Your goal" placeholder="e.g. Save for a family trip" maxlength="300" required><button id="make">Make checklist</button></form>
+<p id="msg" role="status"></p>
+<section id="out" hidden>
+<h2 id="title"></h2>
+<progress id="bar" value="0" max="1" aria-label="Progress"></progress>
+<p id="count"></p>
+<ul id="list"></ul>
+<form id="add" class="row"><input id="extra" type="text" aria-label="Your own step" placeholder="Add your own step" required><button>Add step</button></form>
+<div id="exp" hidden><p>Export checklist</p><div class="row"><button type="button" data-x="png">PNG</button><button type="button" data-x="pdf">PDF</button><button type="button" data-x="xlsx">Excel</button></div></div>
+<p id="note" role="status"></p>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), KEY="goal-checklist";
+let state=null;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function progress(){const d=state.items.filter(i=>i.done).length;$("bar").value=d;$("bar").max=state.items.length||1;$("count").textContent=d+" of "+state.items.length+" done"}
+function render(){
+  $("out").hidden=false;$("title").textContent=state.goal;$("list").textContent="";
+  state.items.forEach(it=>{
+    const li=document.createElement("li"),l=document.createElement("label"),c=document.createElement("input"),s=document.createElement("span");
+    c.type="checkbox";c.checked=it.done;s.textContent=it.text;
+    c.onchange=()=>{it.done=c.checked;save();progress()};
+    l.append(c,s);li.append(l);$("list").append(li);
+  });
+  progress();
+}
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.items)){state=s;render()}}catch(e){}
+const UNSAFE=/suicid|kill|self.?harm|hurt (myself|someone)|starv|purg|anorex|thinner|lose .*(fast|quick)/i;
+const T=[
+[/sav|money|budget|debt|ipon|utang/i,["Set the target amount in pesos and a deadline","List your monthly income and expenses","Pick a fixed amount to set aside each payday","Move it to a separate account on payday","Cut or reduce one regular expense","Check your progress every month"]],
+[/travel|trip|vacation|visit/i,["Choose dates and destination","Set a budget in pesos","Check passport, visa and entry rules","Book transport and accommodation","Plan the main activities","Pack and save copies of your documents"]],
+[/job|career|resume|interview|hired/i,["Choose the roles you want","Update your resume and LinkedIn","Shortlist companies","Apply to a few roles each week","Practice interview answers","Follow up on applications"]],
+[/learn|study|exam|course|cert/i,["Define what you want to be able to do","Choose one main resource","Schedule study sessions each week","Practice without looking at notes","Test yourself weekly","Review weak areas"]],
+[/health|fit|bmi|weight|exercise|run|sleep|gym/i,["See a doctor before big changes","Eat regular, balanced meals","Move or exercise a few days a week","Sleep 7–9 hours","Drink water through the day","Review how you feel each week"]]];
+const ANY=["Write down what success looks like","Set a deadline","Break the goal into three smaller milestones","Pick the first task and schedule it","List what and who can help","Review progress every week"];
+$("f").onsubmit=e=>{
+  e.preventDefault();
+  const goal=$("goal").value.trim();if(!goal)return;
+  if(UNSAFE.test(goal)){$("msg").textContent="I can’t make a checklist for this. Please talk to a doctor or someone you trust. If you might be in danger now, call 911 or the NCMH crisis line at 1553.";$("out").hidden=true;return}
+  const steps=(T.find(t=>t[0].test(goal))||[0,ANY])[1];
+  state={goal,items:steps.map(text=>({text,done:false}))};save();render();$("msg").textContent="";
+};
+$("add").onsubmit=e=>{e.preventDefault();const t=$("extra").value.trim();if(!t)return;state.items.push({text:t,done:false});$("extra").value="";save();render()};
+$("exp").hidden=false;
+function draw(){
+  const c=document.createElement("canvas"),x=c.getContext("2d"),W=800,F="24px system-ui,sans-serif",B="bold 32px system-ui,sans-serif";
+  const wrap=(t,f,w)=>{x.font=f;const out=[];let line="";for(const ch of t.split(/(\s+)/)){for(const part of x.measureText(ch).width>w?[...ch]:[ch]){if(line&&x.measureText(line+part).width>w){out.push(line.trim());line=part.trimStart()}else line+=part}}out.push(line.trim());return out};
+  const head=wrap(state.goal,B,W-80),rows=state.items.map(i=>({done:i.done,lines:wrap(i.text,F,W-130)}));
+  c.width=W;c.height=80+head.length*42+rows.reduce((n,r)=>n+r.lines.length*32+16,0);
+  x.fillStyle="#fff";x.fillRect(0,0,W,c.height);x.fillStyle="#17233f";x.textBaseline="top";
+  let y=40;x.font=B;head.forEach(l=>{x.fillText(l,40,y);y+=42});y+=16;
+  x.font=F;x.strokeStyle="#17233f";x.lineWidth=2;
+  rows.forEach(r=>{x.strokeRect(40,y+2,22,22);if(r.done){x.beginPath();x.moveTo(44,y+13);x.lineTo(50,y+19);x.lineTo(59,y+6);x.stroke()}r.lines.forEach(l=>{x.fillText(l,80,y);y+=32});y+=16});
+  return c;
+}
+const blob=c=>new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error("blob")),"image/png"));
+async function make(type){
+  if(type==="png")return blob(draw());
+  if(type==="xlsx"){
+    const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet([["Goal",state.goal],[],["Done","Step"],...state.items.map(i=>[i.done?"Yes":"No",i.text])]);
+    ws["!cols"]=[{wch:8},{wch:80}];XLSX.utils.book_append_sheet(wb,ws,"Checklist");
+    return new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})]);
+  }
+  const c=draw(),w=595,h=c.height*w/c.width,pdf=new jspdf.jsPDF({unit:"pt",format:"a4"});
+  for(let y=0,page=0;y<h;y+=842,page++){if(page)pdf.addPage();pdf.addImage(c.toDataURL("image/png"),"PNG",0,-y,w,h)}
+  return pdf.output("blob");
+}
+document.querySelectorAll("[data-x]").forEach(b=>b.onclick=async()=>{
+  $("note").textContent="";
+  try{const u=URL.createObjectURL(await make(b.dataset.x)),a=document.createElement("a");a.href=u;a.download="checklist."+b.dataset.x;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+  catch(e){$("note").textContent="The file wasn’t saved. Tap the button to try again."}
+});
+</script>
+</body>
+</html>
